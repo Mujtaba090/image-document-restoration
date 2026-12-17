@@ -1,0 +1,206 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Document Restoration</title>
+<style>
+:root{--ink:#1b2733;--soft:#5c6a78;--line:#d3dae1;--desk:#e9edf1;--blue:#1c5d99;--blue-d:#154a7b}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;background:var(--desk);color:var(--ink);font:16px/1.5 -apple-system,"Segoe UI",Roboto,Arial,sans-serif}
+header,main{max-width:1180px;margin:0 auto;padding:0 20px}
+header{padding-top:28px;padding-bottom:18px}
+h1{font-size:26px;line-height:1.2;margin:0 0 4px}
+header p{margin:0;color:var(--soft)}
+h2{font-size:17px;margin:0 0 10px}
+button,.btn{font:inherit;font-weight:600;border-radius:6px;border:1px solid var(--blue);background:#fff;color:var(--blue);padding:9px 16px;cursor:pointer;text-decoration:none;display:inline-block}
+button:hover,.btn:hover{background:#eef4fa}
+.main{background:var(--blue);color:#fff}.main:hover{background:var(--blue-d)}
+button:disabled{opacity:.5;cursor:default}
+:focus-visible{outline:3px solid #f0a03c;outline-offset:2px}
+#drop{background:#fff;border:2px dashed #9fb0c0;border-radius:10px;padding:56px 20px;text-align:center}
+#drop.over{border-color:var(--blue);background:#f2f7fc}
+#drop strong{display:block;font-size:19px;margin-bottom:4px}
+#drop p{margin:0 0 18px;color:var(--soft)}
+#msg{margin:14px 0;padding:11px 14px;border-radius:6px;background:#fdecea;color:#8c1d18}
+.bar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-bottom:14px}
+.bar .name{flex:1 1 200px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600}
+.pair{display:grid;grid-template-columns:1fr 1fr;gap:18px}
+figure{margin:0;min-width:0}
+figcaption{font-weight:600;margin-bottom:6px}
+.pair img{width:100%;max-height:78vh;object-fit:contain;object-position:top;display:block;background:#cfd6dd;border:1px solid var(--line)}
+#after{background:#fff}
+#after.busy{opacity:.35}
+#facts{margin:12px 0 22px;color:var(--soft)}
+.panel{background:#fff;border:1px solid var(--line);border-radius:8px;padding:18px;margin-bottom:18px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:16px 26px}
+label{display:block;font-weight:600;font-size:15px}
+label small{display:block;font-weight:400;color:var(--soft);font-size:13px;line-height:1.35}
+input[type=range],select{width:100%;margin-top:6px}
+select{font:inherit;padding:6px;border:1px solid #9fb0c0;border-radius:5px;background:#fff;color:var(--ink)}
+.check{font-weight:400}.check input{margin-right:8px}
+summary{cursor:pointer;font-weight:600;font-size:17px}
+details[open] summary{margin-bottom:14px}
+.steps{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:16px}
+.steps img,#boxes{width:100%;display:block;border:1px solid var(--line)}
+.steps figcaption{font-size:14px}
+#boxes{max-width:760px}
+@media(max-width:700px){.pair{grid-template-columns:1fr}#drop{padding:36px 16px}}
+</style>
+</head>
+<body>
+<header>
+  <h1>Document Restoration</h1>
+  <p>Turn a dark, noisy or tilted photo of a page into a clear one.</p>
+</header>
+<main>
+  <input type="file" id="file" accept="image/*,.heic,.heif,.pdf,application/pdf" hidden>
+
+  <section id="drop">
+    <strong>Drop a document here</strong>
+    <p>JPG, PNG, HEIC or PDF, up to 50 MB</p>
+    <button class="main" id="pick">Choose a file</button>
+  </section>
+  <div id="msg" role="alert" hidden></div>
+
+  <section id="work" hidden>
+    <div class="bar">
+      <span class="name" id="name"></span>
+      <span id="pager" hidden>
+        <button id="prev" aria-label="Previous page">‹</button>
+        <span id="pageno"></span>
+        <button id="next" aria-label="Next page">›</button>
+      </span>
+      <a class="btn main" id="png" download="clean_document.png">Download image</a>
+      <button id="pdf">Download PDF</button>
+      <button id="again">New document</button>
+    </div>
+    <div class="pair">
+      <figure><figcaption>Before</figcaption><img id="before" alt="Original document"></figure>
+      <figure><figcaption>After</figcaption><img id="after" alt="Cleaned document"></figure>
+    </div>
+    <p id="facts" aria-live="polite"></p>
+
+    <form class="panel" id="settings">
+      <h2>Adjust the result</h2>
+      <div class="grid">
+        <label>Output
+          <select name="style"><option value="gray">Smooth gray text</option><option value="bw">Pure black and white</option></select>
+        </label>
+        <label>Background cleaning: <output id="kv"></output>
+          <small>Higher removes more stains. Lower keeps faint ink.</small>
+          <input type="range" name="sauvola_k" min="0.1" max="0.8" step="0.05" value="{{ p.sauvola_k }}">
+        </label>
+        <label>Window size: <output id="wv"></output>
+          <small>Increase it if large letters look hollow.</small>
+          <input type="range" name="window" min="9" max="121" step="2" value="{{ p.window }}">
+        </label>
+        <label>Remove dots smaller than: <output id="av"></output>
+          <small>Higher removes more specks.</small>
+          <input type="range" name="min_area" min="1" max="120" step="1" value="{{ p.min_area }}">
+        </label>
+        <label>Sharpness: <output id="sv"></output>
+          <small>Raise it for soft letters. Too much makes them rough.</small>
+          <input type="range" name="sharpen" min="0" max="2" step="0.1" value="{{ p.sharpen }}">
+        </label>
+        <label>Noise filter
+          <select name="denoise"><option value="auto">Automatic</option><option value="median">Median</option><option value="gaussian">Gaussian</option><option value="bilateral">Bilateral</option><option value="bilateral_strong">Strong bilateral</option><option value="none">None</option></select>
+        </label>
+        <label>Threshold method
+          <select name="threshold"><option value="sauvola">Sauvola (best)</option><option value="gaussian">Adaptive Gaussian</option><option value="mean">Adaptive mean</option><option value="otsu">Otsu</option><option value="global">Global</option></select>
+        </label>
+        <div>
+          <label class="check"><input type="checkbox" name="detect_page" checked>Crop to the page</label>
+          <label class="check"><input type="checkbox" name="deskew" checked>Straighten the text</label>
+          <label class="check"><input type="checkbox" name="homomorphic" checked>Correct shadows</label>
+          <label class="check"><input type="checkbox" name="remove_marks" checked>Remove paper edges and stray dots</label>
+        </div>
+        <div><button type="reset">Reset settings</button></div>
+      </div>
+    </form>
+
+    <details class="panel"><summary>Show every processing step</summary><div class="steps" id="steps"></div></details>
+    <details class="panel"><summary>Show detected words and lines</summary><img id="boxes" alt="Detected words in green and lines in red"></details>
+  </section>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+const form = $("settings");
+let file = null, page = 1, pages = 1, run = 0, timer;
+
+function fail(text) { $("msg").textContent = text; $("msg").hidden = !text; }
+
+function body() {
+  const d = new FormData(form);
+  for (const n of ["detect_page", "deskew", "homomorphic", "remove_marks"]) d.set(n, form[n].checked ? "1" : "0");
+  d.set("file", file); d.set("page", page);
+  return d;
+}
+
+function labels() {
+  $("kv").textContent = Number(form.sauvola_k.value).toFixed(2);
+  $("wv").textContent = form.window.value;
+  $("sv").textContent = Number(form.sharpen.value).toFixed(1);
+  $("av").textContent = form.min_area.value + " px";
+  const sauvola = form.threshold.value === "sauvola";
+  form.sauvola_k.disabled = form.window.disabled = !sauvola;
+}
+
+async function send(url) {
+  let r;
+  try { r = await fetch(url, {method: "POST", body: body()}); }
+  catch { throw new Error("The program is not running, or the file was moved. Start app.py again and reload this page."); }
+  if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || "The file could not be processed.");
+  return r;
+}
+
+async function update() {
+  const me = ++run;
+  fail(""); $("after").classList.add("busy"); $("facts").textContent = "Cleaning the page…";
+  try {
+    const d = await (await send("/process")).json();
+    if (me !== run) return;               // a newer request has started
+    page = d.page; pages = d.pages;
+    $("drop").hidden = true; $("work").hidden = false;
+    $("before").src = d.original; $("after").src = d.result; $("png").href = d.result;
+    $("boxes").src = d.boxes;
+    $("name").textContent = file.name;
+    $("pager").hidden = pages < 2;
+    $("pageno").textContent = `Page ${page} of ${pages}`;
+    $("prev").disabled = page <= 1; $("next").disabled = page >= pages;
+    $("facts").textContent = [`${d.lines} lines and ${d.words} words found`,
+      d.cropped ? "page cropped from the background" : "", Math.abs(d.angle) >= 0.15 ? `tilt of ${Math.abs(d.angle).toFixed(1)}° corrected` : "",
+      d.enlarged > 1 ? `small text enlarged ${d.enlarged.toFixed(1)}×` : "", `${d.filter} noise filter`, `${d.ms} ms`].filter(Boolean).join(" · ");
+    $("steps").replaceChildren(...d.stages.map((s, i) => {
+      const f = document.createElement("figure"), c = document.createElement("figcaption"), m = new Image();
+      c.textContent = `${i + 1}. ${s.name}`; m.src = s.image; m.alt = s.name; f.append(c, m); return f;
+    }));
+  } catch (e) { if (me === run) { fail(e.message); $("facts").textContent = ""; } }
+  finally { if (me === run) $("after").classList.remove("busy"); }
+}
+
+function choose(f) { if (!f) return; file = f; page = 1; $("pick").textContent = "Cleaning…"; update().finally(() => $("pick").textContent = "Choose a file"); }
+$("pick").onclick = $("again").onclick = () => $("file").click();
+$("file").onchange = e => { choose(e.target.files[0]); e.target.value = ""; };
+$("prev").onclick = () => { page--; update(); };
+$("next").onclick = () => { page++; update(); };
+document.addEventListener("dragover", e => { e.preventDefault(); $("drop").classList.add("over"); });
+document.addEventListener("dragleave", () => $("drop").classList.remove("over"));
+document.addEventListener("drop", e => { e.preventDefault(); $("drop").classList.remove("over"); choose(e.dataTransfer.files[0]); });
+form.oninput = () => { labels(); clearTimeout(timer); timer = setTimeout(update, 250); };
+form.onreset = () => setTimeout(() => { labels(); update(); });
+form.onsubmit = e => e.preventDefault();
+$("pdf").onclick = async () => {
+  $("pdf").disabled = true; $("pdf").textContent = "Preparing…"; fail("");
+  try {
+    const url = URL.createObjectURL(await (await send("/pdf")).blob());
+    const a = document.createElement("a"); a.href = url; a.download = "clean_document.pdf"; a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 5000);
+  } catch (e) { fail(e.message); }
+  $("pdf").disabled = false; $("pdf").textContent = "Download PDF";
+};
+labels();
+</script>
+</body>
+</html>
